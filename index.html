@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lecteur JLPT</title>
+<meta name="description" content="Lecteur vidéo pour l'app JLPT : vidéos YouTube en japonais avec sous-titres mot à mot.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lexend:wght@300;400;500;600&family=Noto+Sans+JP:wght@400;500;700&family=Shippori+Mincho:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#faf9f7,#111214);--card:light-dark(#fff,#1b1c1f);--soft:light-dark(#f2f0ec,#232428);--soft2:light-dark(#e8e5df,#2d2e33);
+--ink:light-dark(#151515,#f1f0ee);--muted:light-dark(#6b6a66,#9b9a96);--line:light-dark(#e7e4de,#2a2b30);
+--blue:light-dark(#0a6cff,#4d94ff);--blue2:light-dark(#e6f0ff,#16243d);--pink:light-dark(#e0245e,#ff6b96);--pink2:light-dark(#fde7ee,#3d1a26);
+--yel:light-dark(#d99a00,#ffc93d);--yel2:light-dark(#fff4d6,#3a2f12);--ok:light-dark(#0d9f6e,#3ad29a);--ok2:light-dark(#e3f7ef,#123a2c);
+--sans:"Lexend",system-ui,sans-serif;--jp:"Noto Sans JP","Hiragino Sans","Yu Gothic",sans-serif;--min:"Shippori Mincho","Yu Mincho","Hiragino Mincho ProN",serif;--r:18px}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 var(--sans);overflow-x:clip}
+button{font:inherit;color:inherit;border:0;background:var(--soft);border-radius:999px;min-height:40px;padding:6px 16px;cursor:pointer}
+button:hover{background:var(--soft2)}
+button:focus-visible,a:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.jp{font-family:var(--jp)}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:14px;padding:10px max(2vw,14px);background:color-mix(in srgb,var(--bg) 90%,transparent);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.top a,.top .lnk{color:var(--ink);text-decoration:none;font-weight:500;font-size:14px;padding:8px 12px;border-radius:999px;background:transparent;min-height:36px;display:inline-flex;align-items:center;gap:6px}
+.top a:hover,.top .lnk:hover{background:var(--soft)}
+.ttl{flex:1;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.known{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--muted);white-space:nowrap}
+.kbar{width:110px;height:7px;border-radius:9px;background:var(--soft2);overflow:hidden}.kbar i{display:block;height:100%;background:var(--ok);border-radius:9px}
+@media(max-width:640px){.kbar{width:60px}.ttl{display:none}}
+</style>
+<header class="top">
+  <a id="back" href="#">‹ App JLPT</a>
+  <span class="ttl" id="ttl">Lecteur JLPT</span>
+  <span class="known" id="known" hidden><span id="kn-t"></span><span class="kbar"><i id="kn-b"></i></span></span>
+  <button class="lnk" id="btn-lib" type="button">Mes vidéos</button>
+</header>
+
+<style>
+.stage{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:18px;max-width:1500px;margin:0 auto;padding:16px max(2vw,14px) 90px}
+@media(max-width:1000px){.stage{grid-template-columns:minmax(0,1fr)}}
+.vid{position:relative;aspect-ratio:16/9;background:#000;border-radius:var(--r);overflow:hidden}
+.vid iframe,#yt{position:absolute;inset:0;width:100%;height:100%;border:0}
+.ovl{position:absolute;left:0;right:0;bottom:7%;display:grid;justify-items:center;gap:2px;padding:0 4%;pointer-events:none;text-align:center;text-shadow:0 1px 3px rgba(0,0,0,.9),0 0 12px rgba(0,0,0,.6);color:#fff}
+.ovl .oj{font:600 clamp(18px,2.6vw,34px)/1.35 var(--jp);background:rgba(0,0,0,.35);padding:2px 12px;border-radius:8px}
+.ovl rt{font-size:.45em;font-weight:500}
+.ovl .or{font:500 clamp(12px,1.4vw,18px)/1.3 var(--sans);opacity:.95}
+.ovl .ofr{font:400 clamp(12px,1.35vw,17px)/1.3 var(--sans);background:rgba(0,0,0,.5);padding:1px 10px;border-radius:6px}
+.tap{position:absolute;inset:0;background:transparent;border-radius:0;min-height:0;padding:0}
+.tap:hover{background:transparent}
+</style>
+<main class="stage" id="stage" hidden>
+  <section>
+    <div class="vid"><div id="yt"></div><div class="ovl" id="ovl" aria-live="off"></div></div>
+
+<style>
+.sent{margin-top:14px;background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px 18px 14px;display:flex;gap:14px;align-items:flex-start}
+.toks{flex:1;display:flex;flex-wrap:wrap;align-items:flex-end;gap:2px 4px;min-height:60px}
+.tk{display:inline-grid;justify-items:center;gap:2px;padding:2px 3px 3px;border-radius:10px;background:transparent;min-height:0;cursor:pointer}
+.tk:hover{background:var(--soft)}
+.tk .rd{font:500 11px/1 var(--jp);color:var(--muted);min-height:11px}
+.tk .w{font:500 26px/1.15 var(--min);padding-bottom:3px;border-bottom:3px solid transparent}
+.tk .g{font-size:11px;line-height:1.2;color:var(--muted);background:var(--soft);padding:2px 7px;border-radius:6px;max-width:15ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tk.fn .g{background:transparent;padding:2px 2px}
+.tk.k0 .w{border-bottom-color:var(--pink)}.tk.k0 .g{background:var(--pink2);color:var(--pink)}
+.tk.k1 .w{border-bottom-color:var(--yel)}.tk.k1 .g{background:var(--yel2);color:light-dark(#7a5800,#ffd66b)}
+.tk.pick .w{color:var(--blue)}
+.pu{font:500 26px/1.15 var(--min);color:var(--muted);align-self:center;padding-top:10px}
+.fr{flex-basis:100%;margin:8px 0 0;color:var(--muted);font-size:15px}
+.sacts{display:grid;gap:6px}
+.sacts button{width:40px;padding:0;display:grid;place-items:center}
+.sacts button[aria-pressed=true]{background:var(--yel2);color:var(--yel)}
+body.nogloss .tk .g,body.nofuri .tk .rd{visibility:hidden}
+@media(max-width:640px){.sent{padding:12px 12px 10px;gap:8px}.tk .w{font-size:21px}.tk .g{font-size:10px;max-width:10ch;padding:1px 5px}.tk.fn .g{max-width:8ch}.pu{font-size:21px}.ctrl{border-radius:22px}.ctrl .mid{order:-1;width:100%;justify-content:center}}
+</style>
+    <div class="sent" id="sent"><div class="toks" id="toks"></div><div class="sacts"><button type="button" id="b-star" aria-pressed="false" aria-label="Garder la phrase" title="Garder la phrase (carte)">★</button><button type="button" id="b-copy" aria-label="Copier la phrase" title="Copier">⧉</button></div></div>
+
+<style>
+.ctrl{margin-top:12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:light-dark(#fbeee6,#2a211d);border-radius:999px;padding:7px 10px}
+.ctrl .mid{display:flex;gap:6px;margin:0 auto}
+.ic{width:44px;height:44px;min-height:44px;padding:0;display:grid;place-items:center;background:var(--card)}
+.ic svg{width:20px;height:20px}
+.ic.big{width:52px;height:52px;background:var(--ink);color:var(--bg)}
+.ic.mic{color:var(--pink)}
+.auto{display:flex;align-items:center;gap:8px;font-size:13px;padding:0 6px;background:transparent;min-height:44px}
+.auto:hover{background:transparent}
+.sw{width:38px;height:22px;border-radius:99px;background:var(--soft2);position:relative;transition:background .15s}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25);transition:transform .15s}
+.auto[aria-pressed=true] .sw{background:var(--blue)}.auto[aria-pressed=true] .sw::after{transform:translateX(16px)}
+.spd{font-size:13px;font-weight:500;min-width:54px}
+</style>
+    <div class="ctrl" role="toolbar" aria-label="Lecture">
+      <button type="button" class="auto" id="b-auto" aria-pressed="true" title="Pause à la fin de chaque phrase (A)"><span class="sw" aria-hidden="true"></span>Pause auto</button>
+      <div class="mid">
+        <button type="button" class="ic" id="b-prev" aria-label="Phrase précédente (←)" title="Phrase précédente (←)"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button>
+        <button type="button" class="ic big" id="b-play" aria-label="Lecture (Espace)" title="Lecture (Espace)"><svg viewBox="0 0 24 24" fill="currentColor" id="i-play"><path d="M8 5v14l11-7z"/></svg></button>
+        <button type="button" class="ic" id="b-next" aria-label="Phrase suivante (→)" title="Phrase suivante (→)"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg></button>
+        <button type="button" class="ic" id="b-rep" aria-label="Réécouter la phrase (R)" title="Réécouter la phrase (R)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4h4"/></svg></button>
+        <button type="button" class="ic mic" id="b-say" aria-label="Dis-le (M)" title="Dis-le (M)"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 15a3.5 3.5 0 0 0 3.5-3.5v-5a3.5 3.5 0 0 0-7 0v5A3.5 3.5 0 0 0 12 15zm6-3.5a1 1 0 1 0-2 0 4 4 0 0 1-8 0 1 1 0 1 0-2 0 6 6 0 0 0 5 5.9V20H9a1 1 0 1 0 0 2h6a1 1 0 1 0 0-2h-2v-2.6a6 6 0 0 0 5-5.9z"/></svg></button>
+      </div>
+      <button type="button" class="spd" id="b-spd" title="Vitesse">1×</button>
+      <button type="button" class="ic" id="b-set" aria-label="Affichage" title="Affichage" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
+    </div>
+  </section>
+
+<style>
+.panel{background:var(--card);border:1px solid var(--line);border-radius:var(--r);display:flex;flex-direction:column;max-height:calc(100vh - 96px);position:sticky;top:76px}
+@media(max-width:1000px){.panel{position:static;max-height:none}}
+.ptabs{display:flex;gap:4px;padding:8px;border-bottom:1px solid var(--line)}
+.ptabs button{flex:1;min-height:36px;font-size:14px;background:transparent}
+.ptabs button[aria-selected=true]{background:var(--soft2);font-weight:500}
+.ptabs b{display:inline-grid;place-items:center;min-width:18px;height:18px;border-radius:9px;background:var(--pink);color:#fff;font-size:11px;margin-left:4px;padding:0 5px}
+.pbody{overflow:auto;padding:16px 18px 20px}
+.pbody h3{font-size:13px;font-weight:500;color:var(--muted);margin:16px 0 8px}
+.pbody h3:first-child{margin-top:0}
+.pjp{font:500 22px/1.6 var(--jp);margin:0 0 6px}.pjp rt{font-size:.5em;color:var(--muted)}
+.pfr{margin:0 0 12px;font-size:15px}
+.pnote{background:var(--blue2);border-radius:14px;padding:10px 12px;margin:0 0 6px;font-size:14px}
+.wl{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.wl li{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;padding:6px 8px;border-radius:12px}
+.wl li:hover{background:var(--soft)}
+.wl .ww{font:500 18px/1.2 var(--jp)}.wl .wr{display:block;font-size:12px;color:var(--muted);font-family:var(--jp)}
+.wl .wg{font-size:13.5px}.wl .wb{font-size:12px;color:var(--muted)}
+.st{font-size:11px;padding:2px 8px;border-radius:99px;white-space:nowrap}
+.st.k0{background:var(--pink2);color:var(--pink)}.st.k1{background:var(--yel2);color:light-dark(#7a5800,#ffd66b)}.st.k2{background:var(--ok2);color:var(--ok)}
+.add{min-height:30px;padding:2px 10px;font-size:13px}
+.add[aria-pressed=true]{background:var(--blue);color:#fff}
+.gp{border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:10px}
+.gp h4{margin:0 0 4px;font:500 17px var(--jp)}
+.gp p{margin:4px 0;font-size:14px}
+.gp table{border-collapse:collapse;width:100%;font-size:13.5px;margin-top:6px}.gp td{border-top:1px solid var(--line);padding:5px 4px;vertical-align:top}.gp td.jp{font-family:var(--jp)}
+.tr{list-style:none;margin:0;padding:0}
+.tr li{display:grid;grid-template-columns:44px 1fr;gap:8px;padding:7px 8px;border-radius:10px;cursor:pointer}
+.tr li:hover{background:var(--soft)}
+.tr li.cur{background:var(--blue2)}
+.tr time{font-size:12px;color:var(--muted);padding-top:3px;font-variant-numeric:tabular-nums}
+.tr .tj{font:500 15px/1.5 var(--jp)}.tr .tf{display:block;font-size:12.5px;color:var(--muted)}
+.empty{color:var(--muted);font-size:14px}
+</style>
+  <aside class="panel" aria-label="Aide">
+    <div class="ptabs" role="tablist">
+      <button type="button" role="tab" data-tab="ex" aria-selected="true">Explication</button>
+      <button type="button" role="tab" data-tab="gr" aria-selected="false">Grammaire<b id="gr-n" hidden></b></button>
+      <button type="button" role="tab" data-tab="tr" aria-selected="false">Texte</button>
+    </div>
+    <div class="pbody" id="pbody"></div>
+  </aside>
+</main>
+
+<style>
+.tray{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:30;display:flex;align-items:center;gap:10px;background:var(--ink);color:var(--bg);border-radius:999px;padding:6px 6px 6px 18px;box-shadow:0 10px 30px rgba(0,0,0,.25);font-size:14px}
+.tray a,.tray button{background:var(--blue);color:#fff;text-decoration:none;border-radius:999px;padding:8px 14px;font-weight:500;min-height:36px;display:inline-flex;align-items:center}
+.tray button.x{background:transparent;color:var(--bg);padding:6px 10px}
+</style>
+<div class="tray" id="tray" hidden><span id="tray-t"></span><a id="tray-go" href="#">Envoyer à l'app</a><button type="button" class="x" id="tray-cp" title="Copier le code">Copier</button></div>
+
+<style>
+.pop{position:fixed;z-index:40;width:min(300px,calc(100vw - 24px));background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:0 20px 50px rgba(0,0,0,.2);padding:16px;text-align:center}
+.pop .pw{font:500 40px/1.2 var(--min)}.pop .pr{color:var(--muted);font-family:var(--jp)}.pop .pg{font-weight:500;margin:6px 0}
+.pop .pb{font-size:12.5px;color:var(--muted);margin-bottom:10px}
+.pop .row{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}
+.setp{position:fixed;z-index:40;background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:0 20px 50px rgba(0,0,0,.2);padding:10px;display:grid;gap:2px;min-width:230px}
+.setp label{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 10px;border-radius:10px;font-size:14px;cursor:pointer}
+.setp label:hover{background:var(--soft)}
+.setp input{width:18px;height:18px;accent-color:var(--blue)}
+</style>
+<div class="pop" id="pop" role="dialog" aria-label="Mot" hidden></div>
+<div class="setp" id="setp" role="dialog" aria-label="Affichage" hidden>
+  <label>Furigana <input type="checkbox" data-o="furi" checked></label>
+  <label>Rōmaji <input type="checkbox" data-o="roma" checked></label>
+  <label>Traduction <input type="checkbox" data-o="fr" checked></label>
+  <label>Sens sous chaque mot <input type="checkbox" data-o="gloss" checked></label>
+  <label>Sous-titres sur la vidéo <input type="checkbox" data-o="ovl" checked></label>
+</div>
+
+<style>
+.say{position:fixed;inset:0;z-index:50;display:grid;place-items:end center;background:color-mix(in srgb,var(--bg) 55%,transparent);backdrop-filter:blur(6px);padding:16px}
+.sbox{width:min(520px,100%);background:var(--card);border:1px solid var(--line);border-radius:26px;box-shadow:0 24px 60px rgba(0,0,0,.25);padding:22px 22px 20px;text-align:center;position:relative;margin-bottom:6vh}
+.sbox .x{position:absolute;top:10px;right:10px;width:36px;min-height:36px;padding:0;background:transparent;font-size:18px}
+.sbox h2{margin:0 0 14px;font:500 18px var(--sans)}
+.tgt{background:light-dark(#e9f6d9,#24321a);border-radius:16px;padding:14px 16px;font:500 26px/1.6 var(--jp)}
+.tgt rt{font-size:.45em;color:var(--muted)}
+.heard{min-height:24px;margin:10px 0;color:var(--muted);font-family:var(--jp)}
+.micb{width:100%;min-height:56px;margin-top:6px;background:var(--pink);color:#fff;font-weight:500;display:grid;place-items:center;border-radius:18px}
+.micb:hover{background:light-dark(#c81d52,#ff5585)}
+.micb svg{width:24px;height:24px}
+.waves{display:flex;gap:4px;align-items:center;height:24px}.waves i{width:4px;height:8px;border-radius:2px;background:#fff;animation:wv .9s ease-in-out infinite}
+.waves i:nth-child(2){animation-delay:.15s}.waves i:nth-child(3){animation-delay:.3s}.waves i:nth-child(4){animation-delay:.45s}.waves i:nth-child(5){animation-delay:.6s}
+@keyframes wv{50%{height:22px}}
+.score{font:300 64px/1 var(--sans);margin:6px 0 2px}.score small{font-size:24px;color:var(--muted)}
+.badge{display:inline-block;padding:3px 12px;border-radius:99px;background:var(--ok);color:#fff;font-size:13px;font-weight:500}
+.badge.mid{background:var(--yel)}.badge.low{background:var(--pink)}
+.srow{display:flex;gap:8px;justify-content:center;margin-top:14px;flex-wrap:wrap}
+.srow .go{background:var(--pink);color:#fff}
+</style>
+<div class="say" id="say" hidden><div class="sbox" role="dialog" aria-modal="true" aria-labelledby="say-h" id="sbox"></div></div>
+
+<style>
+.screen{max-width:1100px;margin:0 auto;padding:28px max(3vw,16px) 60px}
+.screen h1{font:400 clamp(28px,4vw,40px)/1.1 var(--sans);margin:0 0 8px}
+.screen .sub{color:var(--muted);margin:0 0 22px;max-width:60ch}
+.paste{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:20px;display:grid;gap:12px;max-width:640px}
+.paste textarea{width:100%;min-height:110px;font:14px/1.4 ui-monospace,monospace;border:1px solid var(--line);background:var(--soft);color:var(--ink);border-radius:12px;padding:10px}
+.go{background:var(--blue);color:#fff;font-weight:500}
+.go:hover{background:light-dark(#0057d9,#6aa6ff)}
+.msg{font-size:14px;color:var(--pink);min-height:20px;margin:0}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:18px;margin-top:24px}
+.vc{background:var(--card);border:1px solid var(--line);border-radius:var(--r);overflow:hidden;text-align:left;padding:0;display:flex;flex-direction:column;cursor:pointer;color:inherit;text-decoration:none}
+.vc:hover{background:var(--card);box-shadow:0 8px 24px rgba(0,0,0,.08)}
+.vc .th{position:relative;aspect-ratio:16/9;background:var(--soft) center/cover no-repeat}
+.vc .lv{position:absolute;top:8px;left:8px;background:rgba(0,0,0,.65);color:#fff;font-size:12px;font-weight:500;padding:3px 9px;border-radius:99px}
+.vc .du{position:absolute;bottom:8px;right:8px;background:rgba(0,0,0,.7);color:#fff;font-size:12px;padding:2px 7px;border-radius:6px}
+.vc .vb{padding:12px 14px 14px;display:grid;gap:4px}
+.vc .vt{font:500 14.5px/1.35 var(--jp);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.vc .vh{font-size:12.5px;color:var(--muted)}
+.vc .vk{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--muted);margin-top:4px}
+.vc .vk .kbar{width:auto;flex:1;height:6px}
+</style>
+<section class="screen" id="s-load" hidden>
+  <h1>Lecteur JLPT</h1>
+  <p class="sub" id="load-sub">Dans l'app JLPT, ouvre une vidéo et appuie sur « Regarder » : la vidéo arrive ici toute seule. Si elle n'apparaît pas, appuie sur « Coller la vidéo ».</p>
+  <div class="paste">
+    <button type="button" class="go" id="b-paste">Coller la vidéo</button>
+    <textarea id="ta" placeholder="…ou colle ici ce que l'app a copié (Ctrl+V)" aria-label="Données de la vidéo"></textarea>
+    <p class="msg" id="msg" role="status"></p>
+  </div>
+</section>
+<section class="screen" id="s-lib" hidden>
+  <h1>Mes vidéos</h1>
+  <p class="sub">Les vidéos déjà ouvertes dans ce lecteur, sur cet appareil. Pour en ajouter, passe par l'app JLPT.</p>
+  <div class="grid" id="vgrid"></div>
+</section>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const ls = { get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
+const isKanji = c => /[\u3400-\u9fff\uf900-\ufaff々]/.test(c);
+const toHira = s => String(s || '').replace(/[\u30a1-\u30f6]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60));
+
+/* ---------- rōmaji (Hepburn) ---------- */
+const RO = { きゃ: 'kya', きゅ: 'kyu', きょ: 'kyo', しゃ: 'sha', しゅ: 'shu', しょ: 'sho', ちゃ: 'cha', ちゅ: 'chu', ちょ: 'cho', にゃ: 'nya', にゅ: 'nyu', にょ: 'nyo', ひゃ: 'hya', ひゅ: 'hyu', ひょ: 'hyo', みゃ: 'mya', みゅ: 'myu', みょ: 'myo', りゃ: 'rya', りゅ: 'ryu', りょ: 'ryo', ぎゃ: 'gya', ぎゅ: 'gyu', ぎょ: 'gyo', じゃ: 'ja', じゅ: 'ju', じょ: 'jo', びゃ: 'bya', びゅ: 'byu', びょ: 'byo', ぴゃ: 'pya', ぴゅ: 'pyu', ぴょ: 'pyo', ふぁ: 'fa', ふぃ: 'fi', ふぇ: 'fe', ふぉ: 'fo', てぃ: 'ti', でぃ: 'di', うぃ: 'wi', うぇ: 'we', しぇ: 'she', じぇ: 'je', ちぇ: 'che', ゔぁ: 'va',
+  あ: 'a', い: 'i', う: 'u', え: 'e', お: 'o', か: 'ka', き: 'ki', く: 'ku', け: 'ke', こ: 'ko', さ: 'sa', し: 'shi', す: 'su', せ: 'se', そ: 'so', た: 'ta', ち: 'chi', つ: 'tsu', て: 'te', と: 'to', な: 'na', に: 'ni', ぬ: 'nu', ね: 'ne', の: 'no', は: 'ha', ひ: 'hi', ふ: 'fu', へ: 'he', ほ: 'ho', ま: 'ma', み: 'mi', む: 'mu', め: 'me', も: 'mo', や: 'ya', ゆ: 'yu', よ: 'yo', ら: 'ra', り: 'ri', る: 'ru', れ: 're', ろ: 'ro', わ: 'wa', を: 'o', ん: 'n',
+  が: 'ga', ぎ: 'gi', ぐ: 'gu', げ: 'ge', ご: 'go', ざ: 'za', じ: 'ji', ず: 'zu', ぜ: 'ze', ぞ: 'zo', だ: 'da', ぢ: 'ji', づ: 'zu', で: 'de', ど: 'do', ば: 'ba', び: 'bi', ぶ: 'bu', べ: 'be', ぼ: 'bo', ぱ: 'pa', ぴ: 'pi', ぷ: 'pu', ぺ: 'pe', ぽ: 'po', ぁ: 'a', ぃ: 'i', ぅ: 'u', ぇ: 'e', ぉ: 'o', ゃ: 'ya', ゅ: 'yu', ょ: 'yo', ゔ: 'vu' };
+function romaji(kana, particle) {
+  const h = toHira(kana);
+  if (particle && h === 'は') return 'wa'; if (particle && h === 'へ') return 'e'; if (particle && h === 'を') return 'o';
+  let out = '', i = 0;
+  while (i < h.length) {
+    const two = h.slice(i, i + 2), one = h[i];
+    if (one === 'っ') { const nx = RO[h.slice(i + 1, i + 3)] || RO[h[i + 1]] || ''; out += nx ? (nx.startsWith('ch') ? 't' : nx[0]) : ''; i++; continue; }
+    if (one === 'ー') { const m = out.match(/[aeiou]$/); out += m ? m[0] : ''; i++; continue; }
+    if (RO[two] && two.length === 2) { out += RO[two]; i += 2; continue; }
+    if (RO[one]) { out += (one === 'ん' && /^[aiueoy]/.test(RO[h[i + 1]] || '') ? "n'" : RO[one]); i++; continue; }
+    out += one; i++;
+  }
+  if (/^(こんにち|こんばん)は$/.test(h)) out = out.replace(/ha$/, 'wa');
+  return out.replace(/ou/g, 'ō').replace(/uu/g, 'ū');
+}
+
+/* ---------- données ---------- */
+const PRE = 'JLPTLECT1:';
+let D = null, P = null, cur = -1, armed = -1, ready = false, picks = ls.get('lect.picks', {}), tab = 'ex';
+const O = Object.assign({ furi: true, roma: true, fr: true, gloss: true, ovl: true, auto: true, spd: 1 }, ls.get('lect.prefs', {}));
+const saveO = () => ls.set('lect.prefs', O);
+function parsePayload(txt) {
+  txt = String(txt || '').trim(); const i = txt.indexOf(PRE); if (i < 0) return null;
+  try { const d = JSON.parse(txt.slice(i + PRE.length)); return d && d.id && Array.isArray(d.lines) ? d : null; } catch (e) { return null; }
+}
+function store(d) {
+  ls.set('lect.v.' + d.id, d);
+  const list = ls.get('lect.list', []).filter(x => x.id !== d.id);
+  list.unshift({ id: d.id, title: d.title, ch: d.ch, L: d.L, dur: d.dur, known: d.known, at: Date.now() });
+  ls.set('lect.list', list.slice(0, 40));
+}
+const hashArg = k => { const m = location.hash.match(new RegExp('[#&]' + k + '=([^&]+)')); return m ? decodeURIComponent(m[1]) : ''; };
+const show = id => { for (const x of ['stage', 's-load', 's-lib']) $(x).hidden = x !== id; };
+
+/* ---------- démarrage : la vidéo vient de l'app (presse-papiers) ou de ce qui est déjà gardé ici ---------- */
+function boot() {
+  const v = hashArg('v');
+  if (hashArg('lib') || (!v && ls.get('lect.list', []).length && !hashArg('paste'))) { openLib(); return; }
+  const kept = v && ls.get('lect.v.' + v, null);
+  const want = hashArg('t') || '';
+  if (kept && kept.t >= want) { open(kept); return; }
+  show('s-load');
+  if (v) $('load-sub').textContent = 'Encore une étape : appuie sur « Coller la vidéo ». L\'app vient de la copier pour toi.';
+}
+async function pasteNow() {
+  $('msg').textContent = '';
+  try { const t = await navigator.clipboard.readText(); const d = parsePayload(t); if (d) { store(d); open(d); return; } $('msg').textContent = 'Le presse-papiers ne contient pas de vidéo de l\'app. Dans l\'app, appuie de nouveau sur « Regarder ».'; }
+  catch (e) { $('msg').textContent = 'Le navigateur refuse de lire le presse-papiers : colle dans le cadre ci-dessous (Ctrl+V ou appui long).'; $('ta').focus(); }
+}
+$('b-paste').onclick = pasteNow;
+$('ta').addEventListener('input', () => { const d = parsePayload($('ta').value); if (d) { store(d); open(d); } else if ($('ta').value.trim()) $('msg').textContent = 'Ce texte ne vient pas de l\'app JLPT.'; });
+function openLib() {
+  show('s-lib'); $('ttl').textContent = 'Mes vidéos'; $('known').hidden = true;
+  const list = ls.get('lect.list', []);
+  $('vgrid').innerHTML = list.length ? list.map(x => '<a class="vc" href="#v=' + encodeURIComponent(x.id) + '"><span class="th" style="background-image:url(https://i.ytimg.com/vi/' + encodeURIComponent(x.id) + '/mqdefault.jpg)">' + (x.L ? '<span class="lv">' + esc(x.L) + '</span>' : '') + (x.dur ? '<span class="du">' + clock(x.dur * 1000) + '</span>' : '') + '</span><span class="vb"><span class="vt">' + esc(x.title) + '</span><span class="vh">' + esc(x.ch || '') + '</span>' + (x.known != null ? '<span class="vk">' + x.known + ' % compris<span class="kbar"><i style="width:' + x.known + '%"></i></span></span>' : '') + '</span></a>').join('') : '<p class="empty">Aucune vidéo pour l\'instant.</p>';
+}
+$('btn-lib').onclick = () => { location.hash = 'lib=1'; };
+addEventListener('hashchange', () => { if (player && player.pauseVideo) try { player.pauseVideo(); } catch (e) {} boot(); });
+
+/* ---------- ouvrir une vidéo ---------- */
+let player = null;
+function open(d) {
+  D = d; cur = -1; armed = -1; show('stage');
+  $('ttl').textContent = d.title || 'Vidéo';
+  $('back').href = d.app || '#';
+  if (d.known != null) { $('known').hidden = false; $('kn-t').textContent = d.known + ' % connus'; $('kn-b').style.width = d.known + '%'; }
+  if (location.hash.indexOf('v=' + d.id) < 0) history.replaceState(null, '', '#v=' + encodeURIComponent(d.id));
+  P = ls.get('lect.pos.' + d.id, 0);
+  applyO(); renderTray();
+  const n = new Set(); for (const l of d.lines) for (const g of l.g || []) n.add(g);
+  $('gr-n').hidden = !n.size; $('gr-n').textContent = n.size;
+  setLine(Math.max(0, lineAt(P * 1000)), true);
+  if (player && player.loadVideoById) { player.cueVideoById({ videoId: d.id, startSeconds: P || 0 }); return; }
+  ytLoad();
+}
+function ytLoad() {
+  if (window.YT && YT.Player) return ytMake();
+  window.onYouTubeIframeAPIReady = ytMake;
+  if (!document.getElementById('yt-api')) { const s = document.createElement('script'); s.id = 'yt-api'; s.src = 'https://www.youtube.com/iframe_api'; document.head.appendChild(s); }
+}
+function ytMake() {
+  player = new YT.Player('yt', {
+    videoId: D.id, host: 'https://www.youtube-nocookie.com',
+    playerVars: { playsinline: 1, rel: 0, modestbranding: 1, iv_load_policy: 3, cc_load_policy: 0, start: Math.floor(P || 0), hl: 'fr' },
+    events: {
+      onReady: () => { ready = true; try { player.setPlaybackRate(O.spd); player.unloadModule && player.unloadModule('captions'); } catch (e) {} },
+      onStateChange: e => { playIcon(e.data === 1); if (e.data === 1) try { player.unloadModule('captions'); } catch (x) {} }
+    }
+  });
+  requestAnimationFrame(tick);
+}
+const now = () => { try { return (player && player.getCurrentTime ? player.getCurrentTime() : 0) * 1000; } catch (e) { return 0; } };
+const playing = () => { try { return player && player.getPlayerState && player.getPlayerState() === 1; } catch (e) { return false; } };
+function lineAt(ms) { const L = D.lines; let lo = 0, hi = L.length - 1, r = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (L[m].s <= ms) { r = m; lo = m + 1; } else hi = m - 1; } return r; }
+let lastSave = 0;
+function tick() {
+  if (D && ready) {
+    const t = now(), i = lineAt(t + 30);
+    /* pause auto : on s'arrête à la fin de la phrase en cours, avant de passer à la suivante */
+    if (O.auto && playing() && armed >= 0 && armed === cur && t >= D.lines[cur].e - 80) { player.pauseVideo(); armed = -1; }
+    else if (i !== cur && i >= 0) setLine(i);
+    if (Date.now() - lastSave > 3000) { lastSave = Date.now(); ls.set('lect.pos.' + D.id, Math.floor(t / 1000)); }
+  }
+  requestAnimationFrame(tick);
+}
+function playIcon(on) { $('i-play').innerHTML = on ? '<path d="M7 5h4v14H7zM13 5h4v14h-4z"/>' : '<path d="M8 5v14l11-7z"/>'; $('b-play').setAttribute('aria-label', on ? 'Pause (Espace)' : 'Lecture (Espace)'); }
+
+/* ---------- une phrase ---------- */
+const kcls = k => k === 0 ? 'k0' : k === 1 ? 'k1' : '';
+function ruby(w, r) { if (!r || ![...w].some(isKanji) || !O.furi) return esc(w); const m = w.match(/^(.*?)([\u3040-\u309f]*)$/), stem = m[1], tail = m[2], rt = tail && r.endsWith(tail) ? r.slice(0, r.length - tail.length) : r; return '<ruby>' + esc(stem) + '<rt>' + esc(rt) + '</rt></ruby>' + esc(tail); }
+function pieces(l) {
+  /* les mots dans l'ordre du texte, avec la ponctuation entre eux */
+  const out = []; let pos = 0; const t = l.t || '';
+  (l.tok || []).forEach((k, i) => { const at = t.indexOf(k[0], pos); if (at > pos) out.push({ p: t.slice(pos, at) }); out.push({ k, i }); pos = at >= 0 ? at + k[0].length : pos; });
+  if (pos < t.length) out.push({ p: t.slice(pos) });
+  if (!(l.tok || []).length) return [{ p: t }];
+  return out;
+}
+const isFn = k => k[4] === -1;
+function setLine(i, quiet) {
+  cur = i; armed = i; const l = D.lines[i]; if (!l) return;
+  const ps = pieces(l);
+  $('toks').innerHTML = ps.map(x => x.p != null ? (x.p.trim() ? '<span class="pu jp">' + esc(x.p.trim()) + '</span>' : '') : '<button type="button" class="tk ' + kcls(x.k[4]) + (isFn(x.k) ? ' fn' : '') + (picked(i, x.i) ? ' pick' : '') + '" data-i="' + x.i + '"><span class="rd">' + (x.k[1] && [...x.k[0]].some(isKanji) ? esc(x.k[1]) : '') + '</span><span class="w jp">' + esc(x.k[0]) + '</span><span class="g">' + esc(String(x.k[3] || '·').replace(/^\((.*)\)$/, '$1')) + '</span></button>').join('') + (O.fr && l.fr ? '<p class="fr">' + esc(l.fr) + '</p>' : '');
+  $('b-star').setAttribute('aria-pressed', String(!!(picks[D.id] && picks[D.id].s && picks[D.id].s.includes(i))));
+  renderOvl(); renderPanel(quiet);
+}
+function renderOvl() {
+  const l = D.lines[cur]; if (!l || !O.ovl) { $('ovl').innerHTML = ''; return; }
+  const ps = pieces(l), jp = ps.map(x => x.p != null ? esc(x.p) : ruby(x.k[0], x.k[1])).join('');
+  const ro = O.roma ? (l.tok || []).filter(k => !/^[\s、。！？!?「」『』…・]+$/.test(k[0])).map(k => romaji(k[1] || k[0], isFn(k))).join(' ') : '';
+  $('ovl').innerHTML = '<span class="oj">' + jp + '</span>' + (ro ? '<span class="or">' + esc(ro) + '</span>' : '') + (O.fr && l.fr ? '<span class="ofr">' + esc(l.fr) + '</span>' : '');
+}
+function renderPanel(quiet) {
+  const l = D.lines[cur], b = $('pbody'); if (!l) return;
+  let h = '';
+  if (tab === 'ex') {
+    const ps = pieces(l);
+    h += '<p class="pjp">' + ps.map(x => x.p != null ? esc(x.p) : ruby(x.k[0], x.k[1])).join('') + '</p>' + (l.fr ? '<p class="pfr">' + esc(l.fr) + '</p>' : '');
+    if (l.n) h += '<p class="pnote">' + esc(l.n) + '</p>';
+    const ws = (l.tok || []).map((k, i) => [k, i]).filter(([k]) => !/^[\s、。！？!?「」『』…・]+$/.test(k[0]));
+    if (ws.length) h += '<h3>Mot à mot</h3><ul class="wl">' + ws.map(([k, i]) => '<li><span><span class="ww">' + esc(k[0]) + '</span>' + (k[1] && k[1] !== k[0] ? '<span class="wr">' + esc(k[1]) + '</span>' : '') + '</span><span><span class="wg">' + esc(k[3] || '') + '</span>' + (k[2] && k[2] !== k[0] ? '<span class="wb"> · forme de base <span class="jp">' + esc(k[2]) + '</span></span>' : '') + '</span>' + (k[4] >= 0 ? (k[5] ? '<button type="button" class="add" data-pick="' + i + '" aria-pressed="' + picked(cur, i) + '">' + (picked(cur, i) ? '✓ choisi' : '+ carte') + '</button>' : '<span class="st ' + kcls(k[4]) + ' k' + k[4] + '">' + ['nouveau', 'en cours', 'connu'][k[4]] + '</span>') : '<span></span>') + '</li>').join('') + '</ul>';
+    if ((l.g || []).length) h += '<h3>Grammaire de la phrase</h3>' + l.g.map(gp).join('');
+  } else if (tab === 'gr') {
+    const here = l.g || [], all = [...new Set(D.lines.flatMap(x => x.g || []))].filter(g => !here.includes(g));
+    h += here.length ? '<h3>Dans cette phrase</h3>' + here.map(gp).join('') : '<p class="empty">Pas de point de grammaire repéré dans cette phrase.</p>';
+    if (all.length) h += '<h3>Dans toute la vidéo</h3>' + all.map(gp).join('');
+  } else {
+    h += '<ul class="tr" id="trl">' + D.lines.map((x, i) => '<li data-go="' + i + '"' + (i === cur ? ' class="cur"' : '') + '><time>' + clock(x.s) + '</time><span><span class="tj">' + esc(x.t) + '</span>' + (x.fr ? '<span class="tf">' + esc(x.fr) + '</span>' : '') + '</span></li>').join('') + '</ul>';
+  }
+  if (tab === 'tr' && b.querySelector('#trl') && quiet !== 'full') { for (const li of b.querySelectorAll('li.cur')) li.classList.remove('cur'); const c = b.querySelector('li[data-go="' + cur + '"]'); if (c) { c.classList.add('cur'); c.scrollIntoView({ block: 'nearest' }); } return; }
+  b.innerHTML = h;
+  if (tab === 'tr') { const c = b.querySelector('li.cur'); if (c) c.scrollIntoView({ block: 'center' }); }
+}
+function gp(g) {
+  const x = (D.gram || {})[g]; if (!x) return '';
+  return '<div class="gp"><h4>' + esc(x.t) + (x.L ? ' <span class="st k2">' + esc(x.L) + '</span>' : '') + '</h4>' + (x.ess ? '<p>' + esc(x.ess) + '</p>' : '') + ((x.form || []).length ? '<table>' + x.form.map(f => '<tr><td>' + esc(f[0]) + '</td><td class="jp">' + esc(f[1] || '') + '</td></tr>').join('') + '</table>' : '') + '</div>';
+}
+const clock = ms => { const s = Math.floor(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+
+/* ---------- commandes ---------- */
+function seekLine(i, play = true) {
+  if (!D) return; i = Math.max(0, Math.min(D.lines.length - 1, i));
+  setLine(i); armed = i;
+  if (ready) { player.seekTo(D.lines[i].s / 1000, true); if (play) player.playVideo(); }
+}
+function toggle() { if (!ready) return; if (playing()) player.pauseVideo(); else { if (cur >= 0 && now() >= D.lines[cur].e - 100 && O.auto) seekLine(cur + 1); else { armed = cur; player.playVideo(); } } }
+$('b-play').onclick = toggle;
+$('b-prev').onclick = () => seekLine(cur - (now() - (D.lines[cur] || { s: 0 }).s > 1500 ? 0 : 1));
+$('b-next').onclick = () => seekLine(cur + 1);
+$('b-rep').onclick = () => seekLine(cur);
+$('b-auto').onclick = () => { O.auto = !O.auto; saveO(); applyO(); };
+const SPD = [1, 0.75, 0.5];
+$('b-spd').onclick = () => { O.spd = SPD[(SPD.indexOf(O.spd) + 1) % SPD.length]; saveO(); applyO(); try { player.setPlaybackRate(O.spd); } catch (e) {} };
+function applyO() {
+  $('b-auto').setAttribute('aria-pressed', String(O.auto)); $('b-spd').textContent = String(O.spd).replace('.', ',') + '×';
+  document.body.classList.toggle('nofuri', !O.furi); document.body.classList.toggle('nogloss', !O.gloss);
+  for (const c of document.querySelectorAll('#setp input')) c.checked = !!O[c.dataset.o];
+  if (D && cur >= 0) { renderOvl(); }
+}
+$('setp').addEventListener('change', e => { const o = e.target.dataset.o; if (!o) return; O[o] = e.target.checked; saveO(); applyO(); if (D) setLine(cur, true); });
+$('b-set').onclick = e => { const p = $('setp'); if (!p.hidden) { p.hidden = true; return; } p.hidden = false; place(p, e.currentTarget); $('b-set').setAttribute('aria-expanded', 'true'); };
+function place(el, a) { const r = a.getBoundingClientRect(), w = el.offsetWidth, h = el.offsetHeight; el.style.left = Math.max(12, Math.min(innerWidth - w - 12, r.left + r.width / 2 - w / 2)) + 'px'; el.style.top = (r.top - h - 10 > 8 ? r.top - h - 10 : r.bottom + 10) + 'px'; }
+document.addEventListener('pointerdown', e => {
+  if (!$('setp').hidden && !e.target.closest('#setp,#b-set')) { $('setp').hidden = true; $('b-set').setAttribute('aria-expanded', 'false'); }
+  if (!$('pop').hidden && !e.target.closest('#pop,.tk')) $('pop').hidden = true;
+}, true);
+document.querySelector('.ptabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (!b) return; tab = b.dataset.tab; for (const x of document.querySelectorAll('.ptabs [data-tab]')) x.setAttribute('aria-selected', String(x === b)); renderPanel('full'); });
+$('pbody').addEventListener('click', e => {
+  const g = e.target.closest('[data-go]'); if (g) { seekLine(Number(g.dataset.go)); return; }
+  const p = e.target.closest('[data-pick]'); if (p) { pick(cur, Number(p.dataset.pick)); renderPanel('full'); }
+});
+document.addEventListener('keydown', e => {
+  if (!D || $('stage').hidden || e.target.closest('textarea,input')) return;
+  if (!$('say').hidden) { if (e.key === 'Escape') closeSay(); return; }
+  if (e.key === ' ') { e.preventDefault(); toggle(); }
+  else if (e.key === 'ArrowLeft') { e.preventDefault(); $('b-prev').click(); }
+  else if (e.key === 'ArrowRight') { e.preventDefault(); seekLine(cur + 1); }
+  else if (e.key === 'r' || e.key === 'R') seekLine(cur);
+  else if (e.key === 'a' || e.key === 'A') $('b-auto').click();
+  else if (e.key === 'm' || e.key === 'M') openSay();
+  else if (e.key === 'Escape') { $('pop').hidden = true; $('setp').hidden = true; }
+});
+
+/* ---------- mots et phrases à envoyer vers l'app ---------- */
+const picked = (li, ti) => !!(picks[D.id] && picks[D.id].w && picks[D.id].w.includes(li + 'x' + ti));
+function pick(li, ti) {
+  const p = picks[D.id] ||= { w: [], s: [] }, k = li + 'x' + ti, j = p.w.indexOf(k);
+  if (j >= 0) p.w.splice(j, 1); else p.w.push(k);
+  ls.set('lect.picks', picks); renderTray(); setLine(cur, true);
+}
+$('b-star').onclick = () => { const p = picks[D.id] ||= { w: [], s: [] }, j = p.s.indexOf(cur); if (j >= 0) p.s.splice(j, 1); else p.s.push(cur); ls.set('lect.picks', picks); renderTray(); setLine(cur, true); };
+$('b-copy').onclick = () => { const l = D.lines[cur]; navigator.clipboard.writeText(l.t + (l.fr ? '\n' + l.fr : '')).then(() => { $('b-copy').textContent = '✓'; setTimeout(() => { $('b-copy').textContent = '⧉'; }, 1200); }).catch(() => {}); };
+const hex = s => [...new TextEncoder().encode(s)].map(b => b.toString(16).padStart(2, '0')).join('');
+function trayCode() { const p = picks[D.id] || { w: [], s: [] }; return 'vadd-' + hex(D.id) + (p.w.length ? '-' + p.w.join('-') : '') + (p.s.length ? '-' + p.s.map(i => 's' + i).join('-') : ''); }
+function renderTray() {
+  const p = D && picks[D.id] || { w: [], s: [] }, n = p.w.length, m = p.s.length;
+  $('tray').hidden = !(n + m);
+  if (!(n + m)) return;
+  $('tray-t').textContent = [n ? n + ' mot' + (n > 1 ? 's' : '') : '', m ? m + ' phrase' + (m > 1 ? 's' : '') : ''].filter(Boolean).join(' · ') + ' pour tes flashcards';
+  $('tray-go').href = (D.app || '') + '#' + trayCode();
+}
+$('tray-go').addEventListener('click', () => { setTimeout(() => { delete picks[D.id]; ls.set('lect.picks', picks); renderTray(); setLine(cur, true); }, 400); });
+$('tray-cp').onclick = () => navigator.clipboard.writeText(trayCode()).then(() => { $('tray-cp').textContent = 'Copié'; setTimeout(() => { $('tray-cp').textContent = 'Copier'; }, 1400); }).catch(() => {});
+
+/* ---------- un mot : fiche rapide ---------- */
+$('toks').addEventListener('click', e => {
+  const b = e.target.closest('.tk'); if (!b) return;
+  const i = Number(b.dataset.i), k = D.lines[cur].tok[i], pop = $('pop');
+  pop.innerHTML = '<div class="pw">' + esc(k[0]) + '</div>' + (k[1] ? '<div class="pr">' + esc(k[1]) + ' · ' + esc(romaji(k[1])) + '</div>' : '') + '<div class="pg">' + esc(k[3] || '') + '</div><div class="pb">' + (k[2] && k[2] !== k[0] ? 'forme de base <span class="jp">' + esc(k[2]) + '</span>' : '') + (k[6] ? ' · ' + esc(k[6]) : '') + (k[4] >= 0 ? ' · ' + ['nouveau pour toi', 'en cours d\'apprentissage', 'déjà connu'][k[4]] : '') + '</div><div class="row">' + ('speechSynthesis' in window ? '<button type="button" data-say="' + esc(k[2] || k[0]) + '">🔊</button>' : '') + (k[5] ? '<button type="button" class="' + (picked(cur, i) ? '' : 'go') + '" data-pk="' + i + '">' + (picked(cur, i) ? '✓ Choisi' : '+ Ajouter aux cartes') + '</button>' : '') + '</div>';
+  pop.hidden = false; place(pop, b);
+});
+$('pop').addEventListener('click', e => {
+  const s = e.target.closest('[data-say]'); if (s) { try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(s.dataset.say); u.lang = 'ja-JP'; u.rate = 0.9; speechSynthesis.speak(u); } catch (x) {} return; }
+  const p = e.target.closest('[data-pk]'); if (p) { pick(cur, Number(p.dataset.pk)); $('pop').hidden = true; }
+});
+
+/* ---------- « Dis-le » : on répète la phrase, la reconnaissance vocale donne un score ---------- */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null, best = '';
+const norm = s => toHira(String(s || '')).replace(/[\s、。！？!?「」『』…・ー〜~,.\-]/g, '');
+function lev(a, b) { const m = a.length, n = b.length; if (!m) return n; if (!n) return m; let p = Array.from({ length: n + 1 }, (_, j) => j); for (let i = 1; i <= m; i++) { const c = [i]; for (let j = 1; j <= n; j++) c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); p = c; } return p[n]; }
+function scoreOf(heard) {
+  const l = D.lines[cur], a = norm(l.t), b = norm((l.tok || []).map(k => k[1] || k[0]).join('')), h = norm(heard);
+  if (!h) return 0;
+  const sc = t => t ? Math.max(0, 1 - lev(h, t) / Math.max(t.length, h.length)) : 0;
+  return Math.round(100 * Math.max(sc(a), sc(b)));
+}
+function openSay() {
+  if (!D || cur < 0) return; if (ready && playing()) player.pauseVideo();
+  const l = D.lines[cur], ps = pieces(l);
+  $('sbox').innerHTML = '<button type="button" class="x" id="say-x" aria-label="Fermer">✕</button><h2 id="say-h">Dis-le</h2><div class="tgt">' + ps.map(x => x.p != null ? esc(x.p) : ruby(x.k[0], x.k[1])).join('') + '</div><p class="heard" id="heard">' + (SR ? '' : 'La reconnaissance vocale ne marche pas dans ce navigateur : ouvre le lecteur dans Chrome.') + '</p>' + (SR ? '<button type="button" class="micb" id="micb" aria-label="Parler"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 15a3.5 3.5 0 0 0 3.5-3.5v-5a3.5 3.5 0 0 0-7 0v5A3.5 3.5 0 0 0 12 15zm6-3.5a1 1 0 1 0-2 0 4 4 0 0 1-8 0 1 1 0 1 0-2 0 6 6 0 0 0 5 5.9V20H9a1 1 0 1 0 0 2h6a1 1 0 1 0 0-2h-2v-2.6a6 6 0 0 0 5-5.9z"/></svg></button>' : '') + '<div class="srow"><button type="button" id="say-hear">Écouter la phrase</button></div>';
+  $('say').hidden = false;
+}
+function closeSay() { try { rec && rec.abort(); } catch (e) {} rec = null; $('say').hidden = true; }
+function listen() {
+  if (!SR) return; best = '';
+  rec = new SR(); rec.lang = 'ja-JP'; rec.interimResults = true; rec.maxAlternatives = 3;
+  $('micb').innerHTML = '<span class="waves"><i></i><i></i><i></i><i></i><i></i></span>';
+  rec.onresult = e => { let t = ''; for (const r of e.results) { let b = r[0].transcript, bs = scoreOf(b); for (const a of r) { const s = scoreOf(a.transcript); if (s > bs) { bs = s; b = a.transcript; } } t += b; } best = t; $('heard').textContent = t; };
+  rec.onerror = e => { $('heard').textContent = e.error === 'not-allowed' ? 'Autorise le micro pour ce site, puis réessaie.' : e.error === 'no-speech' ? 'Je n\'ai rien entendu. Réessaie en parlant plus près du micro.' : 'Erreur du micro : ' + e.error; };
+  rec.onend = () => { rec = null; if (!$('say').hidden && best) result(); else if ($('micb')) $('micb').innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 15a3.5 3.5 0 0 0 3.5-3.5v-5a3.5 3.5 0 0 0-7 0v5A3.5 3.5 0 0 0 12 15zm6-3.5a1 1 0 1 0-2 0 4 4 0 0 1-8 0 1 1 0 1 0-2 0 6 6 0 0 0 5 5.9V20H9a1 1 0 1 0 0 2h6a1 1 0 1 0 0-2h-2v-2.6a6 6 0 0 0 5-5.9z"/></svg>'; };
+  try { rec.start(); } catch (e) {}
+}
+function result() {
+  const s = scoreOf(best), lab = s >= 85 ? ['Excellent !', ''] : s >= 70 ? ['Bien !', ''] : s >= 50 ? ['Pas mal', 'mid'] : ['À retravailler', 'low'];
+  const hist = ls.get('lect.say', []); hist.push({ v: D.id, i: cur, s, at: Date.now() }); ls.set('lect.say', hist.slice(-300));
+  $('sbox').innerHTML = '<button type="button" class="x" id="say-x" aria-label="Fermer">✕</button><span class="badge ' + lab[1] + '">' + lab[0] + '</span><div class="score">' + s + '<small> / 100</small></div><p class="heard">J\'ai entendu : <span class="jp">' + esc(best) + '</span></p><div class="srow"><button type="button" id="say-hear">Écouter la phrase</button><button type="button" class="go" id="say-again">Redis-le</button><button type="button" id="say-next">Phrase suivante</button></div>';
+}
+$('sbox').addEventListener('click', e => {
+  const id = e.target.closest('button') && e.target.closest('button').id;
+  if (id === 'say-x') closeSay();
+  else if (id === 'micb') { if (rec) rec.stop(); else listen(); }
+  else if (id === 'say-again') { openSay(); listen(); }
+  else if (id === 'say-next') { closeSay(); seekLine(cur + 1); }
+  else if (id === 'say-hear') { const keep = O.auto; O.auto = true; seekLine(cur); O.auto = keep; armed = cur; }
+});
+$('say').addEventListener('pointerdown', e => { if (e.target.id === 'say') closeSay(); });
+$('b-say').onclick = openSay;
+
+boot();
+window.__lect = { open: d => { store(d); open(d); }, state: () => ({ cur, armed, picks, O }), setLine, seekLine, scoreOf, romaji, parsePayload };
+}
+</script>
+</body>
+</html>
