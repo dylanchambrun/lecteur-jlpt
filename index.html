@@ -292,12 +292,23 @@ function boot() {
   const want = hashArg('t') || '';
   if (kept && kept.t >= want) { open(kept); return; }
   show('s-load');
-  if (v) $('load-sub').textContent = 'Encore une étape : appuie sur « Coller la vidéo ». L\'app vient de la copier pour toi.';
+  if (v) {
+    $('load-sub').textContent = 'Encore une étape : appuie sur Ctrl+V (ou sur « Coller la vidéo »). L\'app vient de la copier pour toi.';
+    /* si le navigateur a déjà autorisé le presse-papiers, la vidéo arrive toute seule */
+    try { navigator.permissions.query({ name: 'clipboard-read' }).then(p => { if (p.state === 'granted') pasteNow(true); }).catch(() => {}); } catch (e) {}
+  }
+  setTimeout(() => { try { $('ta').focus(); } catch (e) {} }, 100);
 }
-async function pasteNow() {
+document.addEventListener('paste', e => {
+  if ($('s-load').hidden) return;
+  const t = e.clipboardData && e.clipboardData.getData('text'), d = parsePayload(t);
+  if (d) { e.preventDefault(); store(d); open(d); }
+});
+async function pasteNow(quiet) {
   $('msg').textContent = '';
-  try { const t = await navigator.clipboard.readText(); const d = parsePayload(t); if (d) { store(d); open(d); return; } $('msg').textContent = 'Le presse-papiers ne contient pas de vidéo de l\'app. Dans l\'app, appuie de nouveau sur « Regarder ».'; }
-  catch (e) { $('msg').textContent = 'Le navigateur refuse de lire le presse-papiers : colle dans le cadre ci-dessous (Ctrl+V ou appui long).'; $('ta').focus(); }
+  const slow = setTimeout(() => { if (!quiet) $('msg').textContent = 'Si le navigateur te demande l\'accès au presse-papiers, accepte. Sinon, appuie simplement sur Ctrl+V (ou appui long › Coller dans le cadre).'; }, 1500);
+  try { const t = await navigator.clipboard.readText(); clearTimeout(slow); const d = parsePayload(t); if (d) { store(d); open(d); return; } if (!quiet) $('msg').textContent = 'Le presse-papiers ne contient pas de vidéo de l\'app. Dans l\'app, appuie de nouveau sur « Regarder ».'; }
+  catch (e) { clearTimeout(slow); if (!quiet) { $('msg').textContent = 'Le navigateur refuse de lire le presse-papiers : appuie sur Ctrl+V, ou colle dans le cadre (appui long › Coller).'; $('ta').focus(); } }
 }
 $('b-paste').onclick = pasteNow;
 $('ta').addEventListener('input', () => { const d = parsePayload($('ta').value); if (d) { store(d); open(d); } else if ($('ta').value.trim()) $('msg').textContent = 'Ce texte ne vient pas de l\'app JLPT.'; });
