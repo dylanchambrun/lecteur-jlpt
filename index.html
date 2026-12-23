@@ -78,7 +78,7 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--blue);outline-offse
 .sacts button{width:40px;padding:0;display:grid;place-items:center}
 .sacts button[aria-pressed=true]{background:var(--yel2);color:var(--yel)}
 body.nogloss .tk .g,body.nofuri .tk .rd{visibility:hidden}
-@media(max-width:640px){.sent{padding:12px 12px 10px;gap:8px}.tk .w{font-size:21px}.tk .g{font-size:10px;max-width:10ch;padding:1px 5px}.tk.fn .g{max-width:8ch}.pu{font-size:21px}.ctrl{border-radius:22px}.ctrl .mid{order:-1;width:100%;justify-content:center}}
+@media(max-width:640px){.sent{padding:12px 12px 10px;gap:8px}.tk .w{font-size:21px}.tk .g{font-size:10px;max-width:10ch;padding:1px 5px}.tk.fn .g{max-width:8ch}.pu{font-size:21px}.ctrl{border-radius:22px}.ctrl .mid{order:-1;width:100%;justify-content:center}.ctrl .tl{display:none}.ctrl{gap:4px;padding:7px 8px}.ctrl .auto{gap:6px;padding:0 2px;font-size:12.5px}.ctrl .sw{width:34px}.auto[aria-pressed=true] .sw::after{transform:translateX(12px)}}
 </style>
     <div class="sent" id="sent"><div class="toks" id="toks"></div><div class="sacts"><button type="button" id="b-star" aria-pressed="false" aria-label="Garder la phrase" title="Garder la phrase (carte)">★</button><button type="button" id="b-copy" aria-label="Copier la phrase" title="Copier">⧉</button></div></div>
 
@@ -98,6 +98,7 @@ body.nogloss .tk .g,body.nofuri .tk .rd{visibility:hidden}
 </style>
     <div class="ctrl" role="toolbar" aria-label="Lecture">
       <button type="button" class="auto" id="b-auto" aria-pressed="true" title="Pause à la fin de chaque phrase (A)"><span class="sw" aria-hidden="true"></span>Pause auto</button>
+      <button type="button" class="auto" id="b-ovl" aria-pressed="false" title="Sous-titres sur l'image de la vidéo (S)"><span class="sw" aria-hidden="true"></span><span>Sous-titres<span class="tl"> sur l'image</span></span></button>
       <div class="mid">
         <button type="button" class="ic" id="b-prev" aria-label="Phrase précédente (←)" title="Phrase précédente (←)"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button>
         <button type="button" class="ic big" id="b-play" aria-label="Lecture (Espace)" title="Lecture (Espace)"><svg viewBox="0 0 24 24" fill="currentColor" id="i-play"><path d="M8 5v14l11-7z"/></svg></button>
@@ -177,7 +178,7 @@ body.nogloss .tk .g,body.nofuri .tk .rd{visibility:hidden}
   <label>Rōmaji <input type="checkbox" data-o="roma" checked></label>
   <label>Traduction <input type="checkbox" data-o="fr" checked></label>
   <label>Sens sous chaque mot <input type="checkbox" data-o="gloss" checked></label>
-  <label>Sous-titres sur la vidéo <input type="checkbox" data-o="ovl" checked></label>
+  <label>Sous-titres sur l'image <input type="checkbox" data-o="ovl"></label>
 </div>
 
 <style>
@@ -269,7 +270,9 @@ function romaji(kana, particle) {
 /* ---------- données ---------- */
 const PRE = 'JLPTLECT1:';
 let D = null, P = null, cur = -1, armed = -1, ready = false, picks = ls.get('lect.picks', {}), tab = 'ex';
-const O = Object.assign({ furi: true, roma: true, fr: true, gloss: true, ovl: true, auto: true, spd: 1 }, ls.get('lect.prefs', {}));
+const O = Object.assign({ furi: true, roma: true, fr: true, gloss: true, ovl: false, auto: true, spd: 1 }, ls.get('lect.prefs', {}));
+/* les sous-titres sur l'image s'ajoutaient à ceux que beaucoup de vidéos ont déjà : désormais coupés par défaut (la phrase est juste en dessous) */
+if (!O.v2) { O.ovl = false; O.v2 = 1; }
 const saveO = () => ls.set('lect.prefs', O);
 function parsePayload(txt) {
   txt = String(txt || '').trim(); const i = txt.indexOf(PRE); if (i < 0) return null;
@@ -432,10 +435,11 @@ $('b-prev').onclick = () => seekLine(cur - (now() - (D.lines[cur] || { s: 0 }).s
 $('b-next').onclick = () => seekLine(cur + 1);
 $('b-rep').onclick = () => seekLine(cur);
 $('b-auto').onclick = () => { O.auto = !O.auto; saveO(); applyO(); };
+$('b-ovl').onclick = () => { O.ovl = !O.ovl; saveO(); applyO(); };
 const SPD = [1, 0.75, 0.5];
 $('b-spd').onclick = () => { O.spd = SPD[(SPD.indexOf(O.spd) + 1) % SPD.length]; saveO(); applyO(); try { player.setPlaybackRate(O.spd); } catch (e) {} };
 function applyO() {
-  $('b-auto').setAttribute('aria-pressed', String(O.auto)); $('b-spd').textContent = String(O.spd).replace('.', ',') + '×';
+  $('b-auto').setAttribute('aria-pressed', String(O.auto)); $('b-ovl').setAttribute('aria-pressed', String(O.ovl)); $('b-spd').textContent = String(O.spd).replace('.', ',') + '×';
   document.body.classList.toggle('nofuri', !O.furi); document.body.classList.toggle('nogloss', !O.gloss);
   for (const c of document.querySelectorAll('#setp input')) c.checked = !!O[c.dataset.o];
   if (D && cur >= 0) { renderOvl(); }
@@ -460,6 +464,7 @@ document.addEventListener('keydown', e => {
   else if (e.key === 'ArrowRight') { e.preventDefault(); seekLine(cur + 1); }
   else if (e.key === 'r' || e.key === 'R') seekLine(cur);
   else if (e.key === 'a' || e.key === 'A') $('b-auto').click();
+  else if (e.key === 's' || e.key === 'S') $('b-ovl').click();
   else if (e.key === 'm' || e.key === 'M') openSay();
   else if (e.key === 'Escape') { $('pop').hidden = true; $('setp').hidden = true; }
 });
